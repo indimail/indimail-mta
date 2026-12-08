@@ -171,7 +171,7 @@ typedef struct
 	unsigned int    datalen;
 	unsigned int    timeout;
 	double          delay;
-	int             sopt;
+	int             wopt;
 	int             first;  /*- index in argv of first service dir */
 	int             count;  /*- number of service dirs */
 } batch_t;
@@ -243,7 +243,7 @@ main(int argc, char **argv)
 					break;
 				}
 				if (opt == 'w' || opt == 'W') {
-					cur.sopt = opt;
+					cur.wopt = opt;
 				} else /*- acculumate options in cur.data and increment datalen */
 				if (cur.datalen < sizeof cur.data && byte_chr(cur.data, cur.datalen, opt) == cur.datalen)
 					cur.data[cur.datalen++] = opt;
@@ -273,14 +273,14 @@ main(int argc, char **argv)
 		timeout = bt[i].timeout;
 		byte_copy(data, sizeof data, bt[i].data);
 		if (datalen) {
-			doit(argv + bt[i].first, &j, datalen, bt[i].sopt);
+			doit(argv + bt[i].first, &j, datalen, bt[i].wopt);
 			if (j && !exit_stat)
 				exit_stat = j;
 			if (bt[i].delay)
 				sleep(bt[i].delay);
 		}
-		if (bt[i].sopt) {
-			doit(argv + bt[i].first, &j, 0, bt[i].sopt);
+		if (bt[i].wopt) {
+			doit(argv + bt[i].first, &j, 0, bt[i].wopt);
 			if (j && !exit_stat)
 				exit_stat = j;
 		}
