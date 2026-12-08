@@ -114,15 +114,16 @@ files it needs in \fIdir\fR or if another copy of \fBsupervise\fR is
 already running in \fIdir\fR. Once \fBsupervise\fR is successfully running,
 it will not exit unless it is killed or specifically asked to exit. On a
 successful startup \fBsupervise\fR opens the named pipe
-\fI/run/svscan\fR/\fIdir\fR/\fIsupervise\fR/\fIok\fR in O_RDONLY|O_NDELAY
-mode. You can use \fBsvok\fR(8) to check whether \fBsupervise\fR is
-successfully running. You can use \fBsvscan\fR to reliably start a
-collection of \fBsupervise\fR processes. \fBsvscan\fR mirrors the service
-directory in \fI/run\fR or \fI/var/run\fR directory (whichever is found
-first). So \fI/run/svscan\fR/\fIdir\fR will be analogous to
-/service/\fIdir\fR. If started by \fBsvscan\fR, error messages printed by
-\fBsupervise\fR will go the standard error output of \fBsvscan\fR process.
-In such a case it will be the log file \fI/var/log/svc/svscan/current\fR.
+\fI/run/svscan\fR/\fIdir\fR/\fIsupervise\fR/\fIok\fR in
+\fBO_RDONLY|O_NDELAY\fR mode. You can use \fBsvok\fR(8) to check
+whether \fBsupervise\fR is successfully running. You can use \fBsvscan\fR
+to reliably start a collection of \fBsupervise\fR processes. \fBsvscan\fR
+mirrors the service directory in \fI/run\fR or \fI/var/run\fR directory
+(whichever is found first). So \fI/run/svscan\fR/\fIdir\fR will be
+analogous to /service/\fIdir\fR. If started by \fBsvscan\fR, error messages
+printed by \fBsupervise\fR will go the standard error output of
+\fBsvscan\fR process. In such a case it will be the log file
+\fI/var/log/svc/svscan/current\fR.
 
 \fBsupervise\fR creates and opens the following named pipes / FIFOs with
 \fBO_RDONLY|O_NDELAY\fR mode. \fBsupervise\fR will exit if it has trouble
@@ -134,13 +135,13 @@ of \fBO_RDONLY\fR, \fBO_WRONLY\fR, \fBO_NDELAY\fR.
 like \fBsvc\fR.
 .IP \[bu] 2
 \fIdir\fR/\fIsupervise\fR/\fIok\fR - clients can open this in write mode
-(O_WRONLY) to test if \fBsupervise\fR is running in \fIdir\fR. If write
-returns, it means \fBsupervise\fR is running.
+(\fBO_WRONLY\fR) to test if \fBsupervise\fR is running in \fIdir\fR. If
+write returns, it means \fBsupervise\fR is running.
 .IP \[bu] 2
 \fIdir\fR/\fIsupervise\fR/\fIup\fR - clients can open this in write mode
-(O_WRONLY) to test if service in \fIdir\fR is up. Any client that opens
-this named pipe in O_WRONLY mode, will block until the service \fIdir\fR is
-up. If write returns, it means service in \fIdir\fR has executed
+(\fBO_WRONLY\fR) to test if service in \fIdir\fR is up. Any client that opens
+this named pipe in \fBO_WRONLY\fR mode, will block until the service
+\fIdir\fR is up. If write returns, it means service in \fIdir\fR has executed
 \fIdir\fR/\fIrun\fR. \fBsvc\fR is one such client (-w option) that can be
 used to check if a service is up. If \fIdir\fR/\fIdown\fR exists, opening
 this in write mode will not block if the service \fIdir\fR has been started
