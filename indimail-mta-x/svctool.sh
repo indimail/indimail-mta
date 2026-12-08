@@ -6408,7 +6408,7 @@ if [ $mount_resolvconf -eq 1 ] ; then
 	echo "  /usr/bin/umount /etc/resolv.conf"
 	echo "fi"
 fi
-echo "$prefix/bin/svc -dx $SERVICEDIR/*"
+echo "$prefix/bin/svc -s 1.5 -Gdx $SERVICEDIR/* -s 0.5 -Gdx $SERVICEDIR/log/* -dx $SERVICEDIR/.svscan/log"
 ) > "$DESTDIR"$SERVICEDIR/.svscan/shutdown
 /bin/chmod +x "$DESTDIR"$SERVICEDIR/.svscan/shutdown
 

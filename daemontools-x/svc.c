@@ -1,17 +1,17 @@
 /*
- * $Id: svc.c,v 1.17 2026-11-10 22:00:09+05:30 Cprogrammer Exp mbhangui $
+ * $Id: svc.c,v 1.18 2026-12-08 10:13:58+05:30 Cprogrammer Exp mbhangui $
  */
 #include <unistd.h>
 #include <fcntl.h>
+#include "alloc.h"
+#include "str.h"
 #include "sig.h"
 #include "ndelay.h"
 #include "strerr.h"
 #include "error.h"
 #include "open.h"
-#include "sgetopt.h"
 #include "substdio.h"
 #include "subfd.h"
-#include "qprintf.h"
 #include "byte.h"
 #include "sig.h"
 #include "lock.h"
@@ -20,12 +20,13 @@
 #include "run_init.h"
 #endif
 
-#define FATAL "svc: fatal: "
-#define WARN   "svc: warning: "
+#define FATAL   "svc: fatal: "
+#define WARN    "svc: warning: "
+#define OPTIONS "udropchUaitkxq12GwWsT"
 
 unsigned int    datalen = 0, timeout = 0;
-int             fdorigdir;
 char            data[20], bspace[1];
+int             fdorigdir;
 substdio        b;
 
 void
@@ -38,10 +39,11 @@ sigalrm(int i)
 int
 doit(char **ptr, int *ret, int dlen, int opt)
 {
-	int             fd = -1, i;
+	int             fd, i;
 	char           *dir;
 
 	while ((dir = *ptr++)) {
+		fd = -1;
 		if (chdir(dir) == -1) {
 			strerr_warn4(WARN, "unable to chdir to directory ", dir, ": ", &strerr_sys);
 			continue;
@@ -106,10 +108,22 @@ doit(char **ptr, int *ret, int dlen, int opt)
 			}
 		} else
 		if (opt == 'w' || opt == 'W') {
-			subprintf(subfderr, "waiting for %s to be %s ... ", dir, opt == 'w' ? "up" : "down");
-			substdio_flush(subfderr);
+			if (substdio_put(subfderr, "waiting for ", 12) == -1 ||
+					substdio_puts(subfderr, dir) == -1 ||
+					substdio_put(subfderr, " to be ", 7) == -1)
+				strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
+			if (opt == 'w') {
+				if (substdio_put(subfderr, "up ... ", 7) == -1)
+					strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
+			} else {
+				if (substdio_put(subfderr, "down ... ", 9) == -1)
+					strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
+			}
+			if (substdio_flush(subfderr) == -1)
+				strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
 			alarm(timeout);
-			fd = open(opt == 'w' ? "supervise/up" : "supervise/dn", O_WRONLY, 0); /* this should block if service is down/up */
+			/*- open should block if service is down/up */
+			fd = open(opt == 'w' ? "supervise/up" : "supervise/dn", O_WRONLY, 0);
 			alarm(0);
 			if (fd == -1) {
 				if (errno == error_nodevice || errno == error_noent) {
@@ -119,73 +133,174 @@ doit(char **ptr, int *ret, int dlen, int opt)
 				if (errno == error_intr) {
 					if (!*ret)
 						*ret = 3;
-					subprintf(subfderr, "timed out\n");
-					substdio_flush(subfderr);
+					if (substdio_put(subfderr, "timed out\n", 10) == -1 ||
+							substdio_flush(subfderr) == -1)
+						strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
 				} else {
-					subprintf(subfderr, "failed\n");
-					substdio_flush(subfderr);
+					if (substdio_put(subfderr, "failed\n", 7) == -1 ||
+							substdio_flush(subfderr) == -1)
+						strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
 					strerr_warn4(WARN, "unable to wait for ", dir, ": ", &strerr_sys);
 				}
 			} else { /*- service is up/down */
-				subprintf(subfderr, "ok\n");
-				substdio_flush(subfderr);
+				if (substdio_put(subfderr, "ok\n", 3) == -1 ||
+						substdio_flush(subfderr) == -1)
+					strerr_warn2(WARN, "error writing to descriptor 2: ", &strerr_sys);
 				close(fd);
 			}
-		}
+		} /*- if (opt == 'w' || opt == 'W') */
 		if (fchdir(fdorigdir) == -1)
 			strerr_die2sys(111, FATAL, "unable to revert to original directory: ");
 	} /* while ((dir = *argv++)) */
 	return *ret;
 }
 
+/*-
+ * A "batch" is a set of options together with the run of service
+ * directories that follows it. Options accumulate until the first
+ * non-option argument is seen. The non-option arguments that follow are
+ * the services to which those options apply. An option seen after
+ * service directories starts a new batch.
+ *
+ * svc -d a b       -> batch 1: down  a b
+ * svc -d a -u b    -> batch 1: down  a    batch 2: up b
+ */
+typedef struct
+{
+	char            data[sizeof data];
+	unsigned int    datalen;
+	unsigned int    timeout;
+	double          delay;
+	int             sopt;
+	int             first;  /*- index in argv of first service dir */
+	int             count;  /*- number of service dirs */
+} batch_t;
+
+static void
+usage(void)
+{
+	strerr_die1x(100,
+		 "svc options: u up, d down, r restart, o once, x exit, p pause, c continue h hup\n"
+		 "             a alarm, i interrupt, t term, k kill, q quit, U|1 SIGUSR1, 2 SIGUSR2\n"
+		 "             G process group, w wait for up, W wait for down, T timeout, s sleep");
+}
+
 int
 main(int argc, char **argv)
 {
-	int             opt, sopt = 0, exit_stat = 0, do_sleep = 0;
+	int             i, j, k, nb = 0, exit_stat = 0, in_dirs = 0, no_more_opts = 0, opt;
+	char           *s;
+	batch_t        *bt, cur;
 
+	if (!(bt = (batch_t *) alloc((size_t) (argc + 1) * sizeof(batch_t))))
+		strerr_die2sys(111, FATAL, "out of memory: ");
+	byte_zero((char *) &cur, sizeof cur);
 	sig_ignore(sig_pipe);
-	while ((opt = getopt(argc, argv, "udropchUaitkxq12GwWT:")) != opteof) {
-		if (opt == '?')
-			strerr_die1x(100,
-				 "svc options: u up, d down, r restart, o once, x exit, p pause, c continue h hup\n"
-				 "             a alarm, i interrupt, t term, k kill, q quit, U|1 SIGUSR1, 2 SIGUSR2\n"
-				 "             G process group, w wait for up, W wait for down, T timeout");
-		else
-		if (datalen < sizeof data) {
-			if ((opt != 'w' && opt != 'W') && byte_chr(data, datalen, opt) == datalen)
-				data[datalen++] = opt;
+	/*-
+	 * Parse the whole command line first, so that a usage error is
+	 * reported before any service has been touched.
+	 */
+	for (i = 1; i < argc; i++) {
+		s = argv[i];
+		if (!no_more_opts && s[0] == '-' && s[1]) {
+			if (s[1] == '-' && !s[2]) { /*- "--": everything after is a service dir */
+				no_more_opts = 1;
+				for (j = i; j < argc; j++)
+					argv[j] = argv[j + 1];
+				argc--;
+				i--;
+				continue;
+			}
+			if (in_dirs) { /*- option after service dirs starts a new batch */
+				bt[nb++] = cur;
+				byte_zero((char *) &cur, sizeof cur);
+				in_dirs = 0;
+			}
+			for (j = 1; (opt = (unsigned char) s[j]); j++) {
+				k = str_chr(OPTIONS, opt);
+				if (!OPTIONS[k])
+					usage();
+				if (opt == 'T') {
+					if (s[j + 1])
+						scan_uint(s + j + 1, &cur.timeout);
+					else
+					if (i + 1 < argc)
+						scan_uint(argv[++i], &cur.timeout);
+					else
+						usage();
+					break;
+				}
+				if (opt == 's') {
+					if (s[j + 1])
+						scan_double(s + j + 1, &cur.delay);
+					else
+					if (i + 1 < argc)
+						scan_double(argv[++i], &cur.delay);
+					else
+						usage();
+					if (cur.delay < 0.0)
+						strerr_die2x(100, WARN, "delay cannot be negative");
+					break;
+				}
+				if (opt == 'w' || opt == 'W') {
+					cur.sopt = opt;
+				} else /*- acculumate options in cur.data and increment datalen */
+				if (cur.datalen < sizeof cur.data && byte_chr(cur.data, cur.datalen, opt) == cur.datalen)
+					cur.data[cur.datalen++] = opt;
+			} /*- for (j = 1; (opt = (unsigned char) s[j]); j++) */
+			continue;
+		} /*- if (!no_more_opts && s[0] == '-' && s[1]) */
+		/*- non-option argument: a service directory */
+		if (!in_dirs) {
+			in_dirs = 1;
+			cur.first = i; /* for an option, first service with the option */
+			cur.count = 0;
 		}
-		if (opt == 'T')
-			scan_uint(optarg, &timeout);
-		if (opt == 'u' || opt == 'd' || opt == 'r')
-			do_sleep = 1;
-		if (opt == 'w' || opt == 'W')
-			sopt = opt;
-	}
-	argv += optind;
+		cur.count++; /*- for an option, count of services with the same option */
+	} /*- for (i = 1; i < argc; i++) */
+	if (in_dirs) /*- last service should be associated with the last option */
+		bt[nb++] = cur;
 	sig_alarmcatch(sigalrm);
 	if ((fdorigdir = open_read(".")) == -1)
 		strerr_die2sys(111, FATAL, "unable to open current directory: ");
-	if (datalen)
-		doit(argv, &exit_stat, datalen, sopt);
-	if (sopt) {
-		if (datalen && do_sleep)
-			sleep(1);
-		doit(argv, &exit_stat, 0, sopt);
+	for (i = j = 0; i < nb; i++) { /*- we re-use j for return status */
+		/*-
+		 * dirs of a batch are contiguous in argv. Terminate the list
+		 * in place; the parse above is complete, so argv can be modified.
+		 */
+		argv[bt[i].first + bt[i].count] = 0;
+		datalen = bt[i].datalen;
+		timeout = bt[i].timeout;
+		byte_copy(data, sizeof data, bt[i].data);
+		if (datalen) {
+			doit(argv + bt[i].first, &j, datalen, bt[i].sopt);
+			if (j && !exit_stat)
+				exit_stat = j;
+			if (bt[i].delay)
+				sleep(bt[i].delay);
+		}
+		if (bt[i].sopt) {
+			doit(argv + bt[i].first, &j, 0, bt[i].sopt);
+			if (j && !exit_stat)
+				exit_stat = j;
+		}
 	}
 	_exit(exit_stat);
 }
 
 void
-getversion_svc_c()
+getversion_svc_c(void)
 {
-	const char     *x = "$Id: svc.c,v 1.17 2026-11-10 22:00:09+05:30 Cprogrammer Exp mbhangui $";
+	const char     *x = "$Id: svc.c,v 1.18 2026-12-08 10:13:58+05:30 Cprogrammer Exp mbhangui $";
 
 	(void) x;
 }
 
 /*
  * $Log: svc.c,v $
+ * Revision 1.18  2026-12-08 10:13:58+05:30  Cprogrammer
+ * handle mixed option arguments for services specified on command line
+ *
  * Revision 1.17  2026-11-10 22:00:09+05:30  Cprogrammer
  * fix compiler warning
  *

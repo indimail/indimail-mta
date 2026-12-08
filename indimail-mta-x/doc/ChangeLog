@@ -25,6 +25,9 @@ Release 3.2-1.1 Start 12/01/2026 End --/--/----
 11. dkim_functions.c: fixed return value for 3rd party signatures
 12. qmail-dkim.c: fixed empty selector resulting from DKIMSIGN=""
 13. test-indimail-mta: added tests for 3rd party signatures
+- 06/12/2026
+14. svctool.sh: use single svc invocation of svc to shutdown all services in
+    /service/.svscan/shutdown
 
 * Thu Dec 18 2025 11:42:29 +0000 Manvendra Bhangui <indimail-mta@indimail.org> 3.1-1.1%{?dist}
 Release 3.1-1.1 Start 26/12/2024 End 18/12/2025

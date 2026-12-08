@@ -1,5 +1,5 @@
 #
-# $Id: minisvc.in,v 1.40 2024-11-05 22:32:40+05:30 Cprogrammer Exp mbhangui $
+# $Id: minisvc.in,v 1.41 2026-12-06 07:14:41+05:30 Cprogrammer Exp mbhangui $
 #
 
 #
@@ -11,7 +11,7 @@ shareddir=@shareddir@
 LOGDIR=@logdir@
 libexecdir=@libexecdir@
 host=@HOST@
-RCSID="# \$Id: minisvc.in,v 1.40 2024-11-05 22:32:40+05:30 Cprogrammer Exp mbhangui $"
+RCSID="# \$Id: minisvc.in,v 1.41 2026-12-06 07:14:41+05:30 Cprogrammer Exp mbhangui $"
 
 #
 # End of User Configuration
@@ -430,7 +430,7 @@ if [ $mount_resolvconf -eq 1 ] ; then
 	echo "  /usr/bin/umount /etc/resolv.conf"
 	echo "fi"
 fi
-echo "$prefix/bin/svc -dx $SERVICEDIR/*"
+echo "$prefix/bin/svc -s 1.5 -Gdx $SERVICEDIR/* -s 0.5 -Gdx $SERVICEDIR/log/* -dx $SERVICEDIR/.svscan/log"
 ) > "$DESTDIR"$SERVICEDIR/.svscan/shutdown
 /bin/chmod +x "$DESTDIR"$SERVICEDIR/.svscan/shutdown
 
@@ -2877,6 +2877,9 @@ fi
 exit 0
 #
 # $Log: minisvc.in,v $
+# Revision 1.41  2026-12-06 07:14:41+05:30  Cprogrammer
+# shutdown all services using a single svc command
+#
 # Revision 1.40  2024-11-05 22:32:40+05:30  Cprogrammer
 # svscan shutdown to umount only when UNSHARE variable is set and /etc/indimail/resolv.conf exists
 #

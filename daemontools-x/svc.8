@@ -5,12 +5,25 @@ svc \- controls services monitored by \fBsupervise\fR(8).
 
 .SH SYNOPSIS
 \fBsvc\fR [ \fB\-udropchaitqUkGwWTx12\fR ] \fIservices\fR
+[ [ \fB\-udropchaitqUkGwWTx12\fR ] \fIservices\fR ... ]
 
 .SH DESCRIPTION
 \fIservices\fR consists of any number of arguments, each argument naming a
 directory used by \fBsupervise\fR.
 
-\fBsvc\fR applies all the options to each \fIservice\fR in turn.
+\fBsvc\fR applies the options to each \fIservice\fR in turn. Options
+apply to the \fIservices\fR that follow them, up to the next option. An
+option appearing after one or more \fIservices\fR starts a new set of
+options, which applies to the \fIservices\fR after it. Use \fB\-\-\fR to
+mark the end of options if a service directory begins with a dash.
+
+Examples:
+
+.nf
+svc -d /service/a /service/b      stop a and b
+svc -d /service/a -u /service/b   stop a, start b
+svc -d /service/*                 stop all services
+.fi
 
 .SH OPTIONS
 .TP 3
@@ -20,14 +33,14 @@ stops, restart it.
 
 .TP
 .B \-d
-Down. If the \fIservice\fR is running, send it a TERM signal and then a
-CONT signal. After it stops, do not restart it. If the script shutdown
-exists, run shutdown to terminate the service
+Down. If the \fIservice\fR is running, send it a \fBTERM\fR signal and then
+a \fBCONT\fR signal. After it stops, do not restart it. If the script
+shutdown exists, run shutdown to terminate the service
 
 .TP
 .B \-r
 Restart. If the \fIservice\fR is running, send it a term signal, then a
-CONT signal. After it stops, start it.
+\fBCONT\fR signal. After it stops, start it.
 
 .TP
 .B \-o
@@ -36,48 +49,58 @@ it stops.
 
 .TP
 .B \-p
-Pause. Send the \fIservice\fR a STOP signal. 
+Pause. Send the \fIservice\fR a \fBSTOP\fR signal. 
 
 .TP
 .B \-c
-Continue. Send the \fIservice\fR a CONT signal. 
+Continue. Send the \fIservice\fR a \fBCONT\fR signal. 
 
 .TP
 .B \-h
-Hangup. Send the \fIservice\fR a HUP signal. 
+Hangup. Send the \fIservice\fR a \fBHUP\fR signal. 
 
 .TP
 .B \-a
-Alarm. Send the \fIservice\fR an ALRM signal. 
+Alarm. Send the \fIservice\fR an \fBALRM\fR signal. 
 
 .TP
 .B \-i
-Interrupt. Send the \fIservice\fR an INT signal. 
+Interrupt. Send the \fIservice\fR an \fBINT\fR signal. 
 
 .TP
 .B \-t
-Terminate. Send the \fIservice\fR a TERM signal. 
+Terminate. Send the \fIservice\fR a \fBTERM\fR signal. 
 
 .TP
 .B \-q
-Quit. Send the \fIservice\fR a QUIT signal. 
+Quit. Send the \fIservice\fR a \fBQUIT\fR signal. 
 
 .TP
 .B \-1 | \-U
-SIGUSR1. Send the \fIservice\fR a SIGUSR1 signal. 
+Send the \fIservice\fR a \fBSIGUSR1\fR signal. 
 
 .TP
 .B \-2
-SIGUSR2. Send the \fIservice\fR a SIGUSR2 signal. 
+Send the \fIservice\fR a \fBSIGUSR2\fR signal. 
 
 .TP
 .B \-k
-Kill. Send the \fIservice\fR a KILL signal. 
+Kill. Send the \fIservice\fR a \fBKILL\fR signal. 
 
 .TP
 .B \-G
 For all options above, the signal will be sent to the entire process group
 instead of just the pid of the \fIservice\fR.
+
+.TP
+.B \-s  \fIsleep
+Artificially delay operation by \fIsleep\fR seconds afer operation is
+carried out. Default is 1 second. This is to allow any of the above
+operation to have completed before any other command to test if service is
+up or down. You can specify a value of 0 to disable the delay. The
+\fB\-s\fR has to be specified before any of the above options. A better way
+is to use the \fB\-w\fR / \fB\-W\fR options. \fIsleep\fR can be a floating
+point number.
 
 .TP
 .B \-w
@@ -93,17 +116,18 @@ to wait for a supervised service to be up. This can also be used by
 .B \-W
 Wait. \fBsvc\fR(8) will wait for \fIservice\fR to be down.
 \fBsupervise\fR(8) opens the named pipe \fIservice\fR/\fIdn\fR after
-sending TERM folowed by CONT signal to \fIservice\fR, when svc -d option is
-used. \fBsvc\fR opens this named pipe in O_WRONLY mode in blocking mode,
-thus making \fBsvc\fR wait till the named pipe is opened by
-\fBsupervise\fR. This option can be used by any program to wait for a
+sending \fBTERM\fR folowed by \fBCONT\fR signal to \fIservice\fR, when svc
+-d option is used. \fBsvc\fR opens this named pipe in \fBO_WRONLY\fR mode
+in blocking mode, thus making \fBsvc\fR wait till the named pipe is opened
+by \fBsupervise\fR. This option can be used by any program to wait for a
 supervised service to go down.
 
 .TP
 .B \-T  \fItimeout
-Use \fItimeout\fR as timeout when waiting for service to be up or down (-w
-or -W options). If \fItimeout\fR is not specfied, \fBsvc\fR will wait
-indefinitely.
+Use \fItimeout\fR as timeout when waiting for service to be up or down
+(\fB\-w\fR or \fB\-W\fR options). The \fB\-T\fR option has to be specified
+before the corresponding \fB\-w\fR / \fB\-W\fR option. If \fItimeout\fR is
+not specfied, \fBsvc\fR will wait indefinitely.
 
 .TP
 .B \-x
@@ -112,11 +136,24 @@ you use this option on a stable system, you're doing something wrong;
 \fBsupervise\fR is designed to run forever.
 
 .SH RETURN VALUE
-\fBsvc\fR returns 0 if all operations succeeded, 1 if it was not able to
-open \fIservice\fR/\fIsupervise\fR/\fIcontrol\fR, 2 if \fBsupervise\fR for
-service \fIservice\fR is not running and 3 for timeout. The return value
-cannot be used reliably when \fBsvc\fR is passed multiple directories as
-argument for multiple services.
+\fBsvc\fR returns
+.TP 2
+.B 0
+if all operations succeeded
+.TP
+.B 1
+if it was not able to open \fIservice\fR/\fIsupervise\fR/\fIcontrol\fR
+.TP
+.B 2
+if \fBsupervise\fR for service \fIservice\fR is not running
+.TP
+.B 3
+for timeout.
+.PP
+The return value cannot be used reliably when \fBsvc\fR is passed multiple
+directories as argument for multiple services. When passing multiple
+service arguments, the return value will the return value of the first
+failed operation.
 
 .SH SEE ALSO
 supervise(8),

@@ -49,6 +49,11 @@ Release @version@-@release@ Start 08/01/2026 End --/--/----
 - 21/11/2026
 27. svscan.c, Makefile: fix for CYGWIN
 28. waitfor.c: fix for sun
+- 06/12/2026
+29. svc.c: handle mixed option arguments for services specified on command
+    line
+30. minisvc.c: use single svc invocation of svc to shutdown all services in
+    /service/.svscan/shutdown
 
 * Thu Dec 18 2025 11:46:14 +0000 Manvendra Bhangui <daemontools@indimail.org 1.1.7-1.1%{?dist}
 Release 1.1.7-1.1 Start 27/12/2024 End 18/12/2025
