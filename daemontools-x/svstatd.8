@@ -36,7 +36,8 @@ to \fBtcpclient\fR(8) data timeout. The script returns 0 if service is up,
 .TP
 .B start/stop service
 You need to prefix \fIdir\fR with \fBup|\fR or \fBdn|\fR to bring up or
-bring down a service.
+bring down a service. If \fIdir/down\fR exists, \fBsvstatd\fR uses \fBsvc
+-o\fR to start the service.
 
 .PP
 \fBsvstatd\fR can be run under \fBtcpserver\fR(1) or \fBnetcat\fR(1) to
