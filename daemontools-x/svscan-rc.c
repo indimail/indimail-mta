@@ -1,5 +1,5 @@
 /*
- * $Id: svscan-rc.c,v 1.1 2026-12-10 22:51:55+05:30 Cprogrammer Exp mbhangui $
+ * $Id: svscan-rc.c,v 1.2 2026-12-10 23:14:02+05:30 Cprogrammer Exp mbhangui $
  *
  * rc - minimal SysV runlevel script runner
  *
@@ -30,6 +30,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <fcntl.h>
+#include <sys/select.h>
+#include <sys/time.h>
 #include <substdio.h>
 #include <subfd.h>
 #include <buffer.h>
@@ -53,7 +56,17 @@
 #define WARN  "svscan-rc: warn: "
 
 static int      timeout_secs = DEFAULT_TIMEOUT;
-static sigset_t chld, oldmask;
+static int      selfpipe[2];
+
+static void
+on_sigchld(int sig)
+{
+	int saved = errno;
+	char c = 0;
+	(void)sig;
+	(void)!write(selfpipe[1], &c, 1);   /* non-blocking; a full pipe is fine */
+	errno = saved;
+}
 
 static int
 cmp(const struct dirent **a, const struct dirent **b)
@@ -150,7 +163,7 @@ write_state(const char *level)
 		strerr_die4sys(111, FATAL, "unable to open ", path, ": ");
 	substdio_fdbuf(&ssout, (ssize_t (*)(int,  char *, size_t)) write, fd, data, sizeof data);
 	if (subprintf(&ssout, "%s %llu\n", level, pid1_start()) == -1 ||
-			substdio_flush(&ssout))
+			substdio_flush(&ssout) == -1)
 		strerr_die4sys(111, FATAL, "unable to write to ", path, ": ");
 	close(fd);
 }
@@ -161,33 +174,41 @@ write_state(const char *level)
 static int
 wait_for(pid_t pid, int secs, int *status)
 {
-	struct timespec now, ts;
-	time_t          end;
+	struct timespec now;
+	struct timeval  tv, *tvp;
+	fd_set          rfds;
+	char            buf[64];
+	time_t          end = 0;
 	pid_t           r;
 
-	if (secs <= 0) {
-		while (waitpid(pid, status, 0) < 0)
-			if (errno != EINTR)
-				return -2;
-		return 0;
+	if (secs > 0) {
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		end = now.tv_sec + secs;
 	}
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	end = now.tv_sec + secs;
 	for (;;) {
 		r = waitpid(pid, status, WNOHANG);
 		if (r == pid)
 			return 0;
 		if (r < 0 && errno != EINTR)
 			return -2;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		if (now.tv_sec >= end)
-			return -1;
-		ts.tv_sec = end - now.tv_sec;
-		ts.tv_nsec = 0;
-	/*
-	 * SIGCHLD is blocked, so it can't be lost between the two calls 
-	 */
-		sigtimedwait(&chld, NULL, &ts);
+
+		tvp = NULL;
+		if (secs > 0) {
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			if (now.tv_sec >= end)
+				return -1;
+			tv.tv_sec = end - now.tv_sec;
+			tv.tv_usec = 0;
+			tvp = &tv;
+		}
+		/*-
+		 * If the child exits after the waitpid above, the handler has
+		 * already written to the pipe, so select returns immediately. 
+		 */
+		FD_ZERO(&rfds);
+		FD_SET(selfpipe[0], &rfds);
+		if (select(selfpipe[0] + 1, &rfds, NULL, NULL, tvp) > 0)
+			while (read(selfpipe[0], buf, sizeof buf) > 0);	/* drain */
 	}
 }
 
@@ -206,7 +227,6 @@ run(const char *path, const char *action)
 	if (pid == 0) {
 		if (setpgid(0, 0) == -1) /*- own group, so we can kill it all */
 			strerr_die2sys(111, FATAL, "unable to set process group in child: ");
-		sigprocmask(SIG_SETMASK, &oldmask, NULL);
 		execl(path, path, action, (char *) NULL);
 		strerr_die4sys(127, FATAL, "unable to exec ", path, ": ");
 	}
@@ -216,12 +236,12 @@ run(const char *path, const char *action)
 	r = wait_for(pid, timeout_secs, &status);
 	if (r == -1) {
 		if (subprintf(subfderr, "rc: %s %s timed out after %ds, sending SIGTERM\n", path, action, timeout_secs) == -1 ||
-				substdio_flush(subfderr))
+				substdio_flush(subfderr) == -1)
 			strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 		kill(-pid, SIGTERM);
 		if (wait_for(pid, KILL_GRACE, &status) == -1) {
 			if (subprintf(subfderr, "rc: %s still running, sending SIGKILL\n", path) == -1 ||
-					substdio_flush(subfderr))
+					substdio_flush(subfderr) == -1)
 				strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 			kill(-pid, SIGKILL);
 			wait_for(pid, 0, &status);
@@ -229,17 +249,17 @@ run(const char *path, const char *action)
 	} else
 	if (r == -2) {
 		if (subprintf(subfderr, "rc: waitpid: %s\n", strerror(errno)) == -1 ||
-				substdio_flush(subfderr))
+				substdio_flush(subfderr) == -1)
 			strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 	} else
 	if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
 		if (subprintf(subfderr, "rc: %s %s exited with %d\n", path, action, WEXITSTATUS(status)) == -1 ||
-				substdio_flush(subfderr))
+				substdio_flush(subfderr) == -1)
 			strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 	} else
 	if (WIFSIGNALED(status)) {
 		if (subprintf(subfderr, "rc: %s %s killed by signal %d\n", path, action, WTERMSIG(status)) == -1 ||
-				substdio_flush(subfderr))
+				substdio_flush(subfderr) == -1)
 			strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 	}
 }
@@ -271,7 +291,7 @@ run_set(const char *dir, struct dirent **cur, int n, struct dirent **prev, int p
 			continue;			/* nothing to stop */
 		if (prefix == 'S' && was_running) {
 			if (subprintf(subfderr, "rc: %s already running in previous level, skipping\n", name) == -1 ||
-					substdio_flush(subfderr))
+					substdio_flush(subfderr) == -1)
 				strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 			continue;
 		}
@@ -281,7 +301,7 @@ run_set(const char *dir, struct dirent **cur, int n, struct dirent **prev, int p
 		}
 		if (access(path.s, X_OK) != 0) {
 			if (subprintf(subfderr, "rc: skipping %s (not executable)\n", path.s) == -1 ||
-					substdio_flush(subfderr))
+					substdio_flush(subfderr) == -1)
 				strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
 			continue;
 		}
@@ -296,6 +316,7 @@ main(int argc, char **argv)
 	static stralloc dir = {0}, pdir = {0};
 	char            prev[2];
 	struct dirent **cur = NULL, **pl = NULL;
+	struct sigaction sa;
 	int             n, pn = 0, i;
 
 	level = argc > 1 ? argv[1] : env_get("RUNLEVEL");
@@ -343,9 +364,20 @@ main(int argc, char **argv)
 	if (!env_put2("PREVLEVEL", prev))
 		strerr_die2x(111, FATAL, "out of memory");
 
-	sigemptyset(&chld);
-	sigaddset(&chld, SIGCHLD);
-	sigprocmask(SIG_BLOCK, &chld, &oldmask);
+	if (pipe(selfpipe) < 0) {
+		if (subprintf(subfderr, "rc: pipe: %s\n", strerror(errno)) == -1 ||
+				substdio_flush(subfderr) == -1)
+			strerr_die2sys(111, FATAL, "unable to write to descriptor 2: ");
+		return 1;
+	}
+	for (i = 0; i < 2; i++) {
+		fcntl(selfpipe[i], F_SETFL, fcntl(selfpipe[i], F_GETFL) | O_NONBLOCK);
+		fcntl(selfpipe[i], F_SETFD, FD_CLOEXEC);   /* don't leak into scripts */
+	}
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = on_sigchld;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGCHLD, &sa, NULL);
 
 	if (qsprintf(&dir, "%s/rc%s.d", base, level) == -1)
 		strerr_die2x(111, FATAL, "out of memory");
@@ -388,6 +420,9 @@ main(int argc, char **argv)
 
 /*
  * $Log: svscan-rc.c,v $
+ * Revision 1.2  2026-12-10 23:14:02+05:30  Cprogrammer
+ * fix for OSX
+ *
  * Revision 1.1  2026-12-10 22:51:55+05:30  Cprogrammer
  * Initial revision
  *
