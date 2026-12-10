@@ -1,5 +1,5 @@
 #
-# $Id: minisvc.in,v 1.41 2026-12-06 07:14:41+05:30 Cprogrammer Exp mbhangui $
+# $Id: minisvc.in,v 1.42 2026-12-10 22:56:53+05:30 Cprogrammer Exp mbhangui $
 #
 
 #
@@ -11,7 +11,7 @@ shareddir=@shareddir@
 LOGDIR=@logdir@
 libexecdir=@libexecdir@
 host=@HOST@
-RCSID="# \$Id: minisvc.in,v 1.41 2026-12-06 07:14:41+05:30 Cprogrammer Exp mbhangui $"
+RCSID="# \$Id: minisvc.in,v 1.42 2026-12-10 22:56:53+05:30 Cprogrammer Exp mbhangui $"
 
 #
 # End of User Configuration
@@ -95,7 +95,7 @@ Known values for OPTION are:
   name1 name2 .. - name of a service or list of services to be removed
                    This should be a SYSV style service, systemd, event.d unit file
 
---config=add-boot|rm-boot|users|rmusers|inittab|cert
+--config=add-boot|rm-boot|users|rmusers|inittab|cert|svscan-rc
   [--postmaster=user[@domain]]
   [--common_name=CN]
   [--validity_days=days]
@@ -109,6 +109,7 @@ Known values for OPTION are:
   rmusers        - Delete Internal System Users needed by svscan
   inittab        - Install svscan started by configuration in /etc/inittab
   cert           - Generate SSL Certificate
+  svscan-rc      - Create a minimalistic RC system
   postmaster     - name of the user who will recieve bounces on the local host.
                    This can also be a remote user i.e. &postmaster@indimail.org
   common_name    - Common Name (CN) for server
@@ -2103,6 +2104,42 @@ if [ $error -eq 0 ] ; then
 fi
 }
 
+create_svscan_rc()
+{
+if [ $# -ne 1 ] ; then
+	echo "USAGE: create_svscan supervise_dir" 1>&2
+	return 1
+fi
+SERVICEDIR=$1
+conf_dir="$DESTDIR"$SERVICEDIR/svscan-rc/variables
+if [ $run_file_only -eq 1 ] ; then
+	if [ -d $conf_dir ] ; then
+		/bin/mv $conf_dir "$conf_dir".bak
+	fi
+fi
+/bin/mkdir -p $conf_dir
+/bin/chmod 500 $conf_dir
+link_with_global $conf_dir
+echo "$prog_args" > $conf_dir/.options
+echo "/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:/usr/local/sbin" > $conf_dir/PATH
+echo  4 > $conf_dir/RUNLEVEL
+echo 60 > $conf_dir/TIMEOUT
+touch $SERVICEDIR/svscan-rc/oneshot
+
+(
+dump_run_header
+echo ""
+echo "exec 2>&1"
+echo ""
+echo "exec $prefix/sbin/svscan-rc"
+) > "$DESTDIR"$SERVICEDIR/svscan-rc/run
+/bin/chmod +x "$DESTDIR"$SERVICEDIR/svscan-rc/run
+
+mkdir -p "$DESTDIR"$SERVICEDIR/svscan-rc/log
+dump_log_header svscan-rc > "$DESTDIR"$SERVICEDIR/svscan-rc/log/run
+/bin/chmod +x "$DESTDIR"$SERVICEDIR/svscan-rc/log/run
+}
+
 ################################# Main ##################################
 if test $# -eq 0; then
     usage 1
@@ -2510,6 +2547,9 @@ case $option in
 		create_cert "$postmaster" "$common_name" $valid_for
 		;;
 
+		svscan-rc)
+		create_svscan_rc $servicedir
+		;;
 
 		*)
 		echo "Invalid configuration option $optarg" 1>&2
@@ -2877,6 +2917,9 @@ fi
 exit 0
 #
 # $Log: minisvc.in,v $
+# Revision 1.42  2026-12-10 22:56:53+05:30  Cprogrammer
+# added option to create /service/svscan-rc oneshot rc service
+#
 # Revision 1.41  2026-12-06 07:14:41+05:30  Cprogrammer
 # shutdown all services using a single svc command
 #

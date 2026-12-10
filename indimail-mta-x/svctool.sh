@@ -1,5 +1,5 @@
 #
-# $Id: svctool.sh,v 2.734 2025-10-26 10:05:59+05:30 Cprogrammer Exp mbhangui $
+# $Id: svctool.sh,v 2.735 2026-12-10 22:57:36+05:30 Cprogrammer Exp mbhangui $
 #
 
 #
@@ -27,7 +27,7 @@ host=@HOST@
 shared_objects=0
 use_dlmopen=0
 skip_sendmail_check=0
-RCSID="# \$Id: svctool.sh,v 2.734 2025-10-26 10:05:59+05:30 Cprogrammer Exp mbhangui $"
+RCSID="# \$Id: svctool.sh,v 2.735 2026-12-10 22:57:36+05:30 Cprogrammer Exp mbhangui $"
 
 #
 # End of User Configuration
@@ -963,7 +963,7 @@ Known values for OPTION are:
   service_path   - Path where supervise service will be installed
 
 --config=mysql|ssl_rsa|mysqldb|qmail|users|rmusers|nssd
---config=snmpdconf|clamd|foxhole|bogofilter|cert|add-boot|rm-boot
+--config=snmpdconf|clamd|foxhole|bogofilter|cert|svscan-rc|add-boot|rm-boot
 --config=add-alt|remove-alt|selinux|qselinux|iselinux|inittab|recontrol
   [--postmaster=user[@domain]]
   [--common_name=CN]
@@ -995,6 +995,7 @@ Known values for OPTION are:
   clamd          - Create clamd configuration file
   bogofilter     - Create bogofilter.cf configuration file
   cert           - Generate SSL Certificate
+  svscan-rc      - Create a minimalistic RC system
   add-boot       - Add startup scripts for IndiMail to get started during boot
   rm-boot        - Remove Startup scripts to prevent IndiMail to get started after boot
   add-alt        - Install indiamil as default MTA
@@ -10443,6 +10444,42 @@ print_all_variables()
 	done
 }
 
+create_svscan_rc()
+{
+if [ $# -ne 1 ] ; then
+	echo "USAGE: create_svscan supervise_dir" 1>&2
+	return 1
+fi
+SERVICEDIR=$1
+conf_dir="$DESTDIR"$SERVICEDIR/svscan-rc/variables
+if [ $run_file_only -eq 1 ] ; then
+	if [ -d $conf_dir ] ; then
+		/bin/mv $conf_dir "$conf_dir".bak
+	fi
+fi
+/bin/mkdir -p $conf_dir
+/bin/chmod 500 $conf_dir
+link_with_global $conf_dir
+echo "$prog_args" > $conf_dir/.options
+echo "/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:/usr/local/sbin" > $conf_dir/PATH
+echo  4 > $conf_dir/RUNLEVEL
+echo 60 > $conf_dir/TIMEOUT
+touch $SERVICEDIR/svscan-rc/oneshot
+
+(
+dump_run_header
+echo ""
+echo "exec 2>&1"
+echo ""
+echo "exec $prefix/sbin/svscan-rc"
+) > "$DESTDIR"$SERVICEDIR/svscan-rc/run
+/bin/chmod +x "$DESTDIR"$SERVICEDIR/svscan-rc/run
+
+mkdir -p "$DESTDIR"$SERVICEDIR/svscan-rc/log
+dump_log_header svscan-rc > "$DESTDIR"$SERVICEDIR/svscan-rc/log/run
+/bin/chmod +x "$DESTDIR"$SERVICEDIR/svscan-rc/log/run
+}
+
 ################################# Main ##################################
 if test $# -eq 0; then
 	usage 1
@@ -12128,6 +12165,10 @@ case $option in
 
 		cert)
 		create_cert "$postmaster" "$common_name" $valid_for
+		;;
+
+		svscan-rc)
+		create_svscan_rc $servicedir
 		;;
 
 		add-boot)

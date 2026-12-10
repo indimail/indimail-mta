@@ -21,13 +21,12 @@ edit = sed \
 	-e 's,@email\@,$(email),g' \
 	-e 's{@DATE\@{$(DATE){g'
 
-it = envdir envuidgid rsvc setlock setuidgid softlimit svc svok \
-	svstat tai64n tai64nlocal tai64nunix tai2tai64n tai64n2tai \
-	spipe qfilelog multipipe teepipe logselect svscan qlogselect \
-	supervise readproctitle multilog docker-entrypoint fghack \
-	pgrphack svalert svps svscanboot svstatd upstart systemd \
-	qmailctl openrc minisvc instcheck installer waitfor \
-	daemontools.perms daemontools.changes
+it = daemontools.changes daemontools.perms docker-entrypoint envdir \
+	envuidgid fghack installer instcheck logselect minisvc multilog \
+	multipipe openrc pgrphack qfilelog qlogselect qmailctl readproctitle \
+	rsvc setlock setuidgid softlimit spipe supervise svalert svc svok \
+	svps svscan svscanboot svscan-rc svstat svstatd systemd tai2tai64n \
+	tai64n tai64n2tai tai64nlocal tai64nunix teepipe upstart waitfor
 
 man = spipe.1 qfilelog.1 multipipe.1 teepipe.1 tai2tai64n.1 \
 	tai64n2tai.1 envdir.8 envuidgid.8 fghack.8 installer.1 \
@@ -241,6 +240,12 @@ svscan.o: compile svscan.c auto_sysconfdir.h conf-runfs
 
 svscan.8: svscan.9 conf-sysconfdir conf-servicedir
 	$(edit) svscan.9 > $@
+
+svscan-rc: load svscan-rc.o
+	./load svscan-rc -lqmail
+
+svscan-rc.o: compile svscan-rc.c
+	./compile svscan-rc.c
 
 svstat: load svstat.o run_init.o
 	./load svstat run_init.o -lqmail

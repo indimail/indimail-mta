@@ -32,6 +32,7 @@ f:::0644:/man8/:svalert.8:svalert.8
 f:::0644:/man8/:svc.8:svc.8
 f:::0644:/man8/:svok.8:svok.8
 f:::0644:/man8/:svscan.8:svscan.8
+f:::0644:/man8/:svscan-rc.8:svscan-rc.8
 f:::0644:/man8/:svstat.8:svstat.8
 f:::0644:/man8/:svstatd.8:svstatd.8
 f:::0644:/man8/:tai64n.8:tai64n.8

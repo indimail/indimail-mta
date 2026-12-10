@@ -1,0 +1,335 @@
+.\" vim: tw=75
+.TH SVSCAN\-RC 8 "December 2026" "svscan-rc" "System Administration"
+.SH NAME
+svscan\-rc \- run SysV runlevel scripts as a oneshot service under svscan
+
+.SH SYNOPSIS
+.B svscan\-rc
+.RI [ runlevel ]
+
+.SH DESCRIPTION
+.B svscan\-rc
+is a minimal implementation of the SysV
+.B rc
+runlevel script runner, intended to run as a oneshot service under
+.BR svscan (8)
+and
+.BR supervise (8).
+It is designed for containers whose
+.B ENTRYPOINT
+starts
+.B svscan
+as PID 1, and as a building block for a minimal system without systemd.
+.PP
+.B svscan\-rc
+does not manage a runlevel on its own and never talks to
+.BR init (8).
+It runs the scripts found in the directory
+.IR RCDIR /rc runlevel .d
+(by default
+.IR /etc/rc3.d ),
+exactly once per invocation, and then exits.
+.SS Runlevel selection
+The runlevel is taken from the first of the following that is set:
+.IP 1. 3
+the command line argument
+.IR runlevel ;
+.IP 2.
+the environment variable
+.BR RUNLEVEL ;
+.IP 3.
+the built-in default,
+.BR 3 .
+.PP
+A runlevel is a single character from
+.BR 0 \-9,
+.BR S
+or
+.BR s .
+Anything else is rejected.
+.SS Script selection
+The target directory is scanned for entries whose names match
+.BI K nn name
+or
+.BI S nn name,
+where
+.I nn
+is a two\-digit priority.
+Entries are sorted by name, so the priority decides the order.
+Following Debian semantics, the previous runlevel is used to avoid
+needlessly restarting services:
+.IP \(bu 3
+All
+.B K
+scripts are run first, with the argument
+.BR stop ,
+but only if the previous runlevel directory contains an
+.B S
+script of the same
+.IR name .
+.IP \(bu
+All
+.B S
+scripts are run next, with the argument
+.BR start ,
+but only if the previous runlevel directory does
+.I not
+contain an
+.B S
+script of the same
+.IR name .
+.PP
+Scripts are matched by
+.IR name ,
+the part after the letter and the two digits, so
+.I K20nginx
+and
+.I S20nginx
+refer to the same service even if the priority numbers differ between runlevels.
+Entries that are not executable are skipped with a message.
+A script that fails does not abort the run.
+.SS Previous runlevel
+The previous runlevel is determined as follows:
+.IP 1. 3
+the environment variable
+.BR PREVLEVEL ,
+if set;
+.IP 2.
+otherwise the level recorded in the state file (see
+.BR FILES ),
+provided it was written under the current PID 1;
+.IP 3.
+otherwise
+.BR N ,
+meaning "no previous runlevel".
+.PP
+With a previous level of
+.B N
+no
+.B K
+script is run and every
+.B S
+script is started.
+This is the situation at boot.
+.PP
+The state file stores the start time of PID 1 next to the level.
+If PID 1 has been restarted since the file was written, as happens on
+.B docker restart
+where the filesystem persists but all processes are new, the stored level is
+ignored and treated as
+.BR N .
+Without this, a restarted container would skip every
+.B S
+script as "already running".
+If
+.I /proc
+is not available the start time cannot be determined and this protection is lost.
+.SS Timeouts
+Each script is limited to
+.B TIMEOUT
+seconds.
+When the limit is reached, the script's process group receives
+.BR SIGTERM ;
+if it is still running after 5 seconds, the group receives
+.BR SIGKILL ,
+and
+.B svscan\-rc
+moves on to the next script.
+Each script runs in its own process group.
+A daemon that has detached with
+.BR setsid (2)
+is outside that group and survives a timeout.
+The limit applies to each script separately, not to the run as a whole.
+A value of
+.B 0
+disables the timeout.
+.SS Environment passed to scripts
+Scripts inherit the environment of
+.BR svscan\-rc ,
+including
+.BR RUNLEVEL ,
+.B PREVLEVEL
+and
+.BR TIMEOUT .
+
+.SH SERVICE LAYOUT
+.B svscan\-rc
+is meant to be installed as an ordinary service directory,
+.IR /service/svscan\-rc ,
+usually created by \fBminisvc \-\-config=svscan\-rc\fR
+.PP
+.nf
+/service/svscan\-rc/run                  exec /usr/sbin/svscan\-rc
+/service/svscan\-rc/oneshot              zero\-length file
+/service/svscan\-rc/variables/RUNLEVEL   default runlevel, e.g. "3"
+/service/svscan\-rc/variables/TIMEOUT    per\-script timeout in seconds
+/service/svscan\-rc/log/run              logger, e.g. multilog
+.fi
+.PP
+The
+.I oneshot
+file tells the modified
+.BR supervise (8)
+not to restart the service after
+.I run
+exits, so the runlevel scripts are executed only once.
+The supervisor reads the files in
+.I variables
+with
+.BR envdir (8)
+before executing
+.IR run ,
+which is how
+.B RUNLEVEL
+and
+.B TIMEOUT
+reach
+.BR svscan\-rc .
+
+.SH ENVIRONMENT
+.TP
+.B RUNLEVEL
+Runlevel to enter when no argument is given.
+Default:
+.BR 3 .
+Normally supplied by
+.IR /service/svscan\-rc/variables/RUNLEVEL .
+.TP
+.B PREVLEVEL
+Previous runlevel (a runlevel character or
+.BR N ).
+If set, the state file is not consulted.
+Useful for manual testing:
+.B PREVLEVEL=3 svscan\-rc 5
+.TP
+.B TIMEOUT
+Per\-script timeout in seconds, from 0 to 86399.
+Default:
+.BR 60 .
+An invalid value is reported and the default is used.
+Normally supplied by
+.IR /service/svscan\-rc/variables/TIMEOUT .
+.TP
+.B RCDIR
+Directory holding the
+.I rc?.d
+directories.
+Default:
+.IR /etc .
+Can be changed at compile time with
+.BR \-DRCDIR .
+.TP
+.B RCSTATE
+Path of the state file.
+Default:
+.IR /run/rc.runlevel .
+Can be changed at compile time with
+.BR \-DRCSTATE .
+
+.SH FILES
+.TP
+.IR /etc/rc N .d/
+Runlevel directories containing
+.B K
+and
+.B S
+scripts or symbolic links to scripts in
+.IR /etc/init.d .
+.TP
+.I /run/rc.runlevel
+State file recording the last runlevel entered and the start time of PID 1.
+.TP
+.I /service/svscan\-rc/
+Service directory for
+.BR svscan\-rc .
+.TP
+.I /usr/sbin/minisvc
+Site script that creates the service directory when passing
+\-\-config=svscan\-rc argument.
+
+.SH EXIT STATUS
+.TP
+.B 0
+The run completed.
+This is returned even if individual scripts failed or timed out;
+their status is reported on standard error.
+.TP
+.B 1
+The target directory
+.IR rc N .d
+could not be read.
+.TP
+.B 2
+The runlevel or
+.B PREVLEVEL
+is invalid.
+
+.SH DIAGNOSTICS
+All messages are written to standard error, prefixed with
+.BR rc: ,
+and are collected by the service's
+.I log/run
+logger.
+Each script is announced before it is started, and its exit status, terminating
+signal or timeout is reported afterwards.
+
+.SH EXAMPLES
+Enter the default runlevel from the supervised service:
+.PP
+.nf
+$ cat /service/svscan\-rc/run
+#!/bin/sh
+exec /usr/sbin/svscan\-rc
+.fi
+.PP
+Switch from runlevel 3 to runlevel 5 by hand, stopping services that exist only
+in level 3 and starting those that exist only in level 5:
+.PP
+.nf
+# PREVLEVEL=3 svscan\-rc 5
+.fi
+
+.SH NOTES
+Daemons started by init scripts that fork into the background are
+.I not
+supervised.
+Their parent exits, so they are reparented to PID 1.
+.BR svscan (8)
+must therefore reap arbitrary children.
+For a fully supervised system, prefer
+.B S
+scripts that link or enable a service in
+.I /service
+rather than daemonizing.
+.PP
+.B svscan\-rc
+does not halt or reboot the machine.
+Runlevels 0 and 6 merely run their scripts; a script in those directories must
+perform the actual shutdown.
+
+.SH BUGS
+There is no total deadline for a run: the worst case is
+.B TIMEOUT
+multiplied by the number of scripts.
+Scripts under
+.I /etc/rcS.d
+are not sourced, and dependency headers (LSB) are ignored.
+
+.SH AUTHORS
+.B svscan\-rc
+was written by
+Claude (Anthropic) and
+Manvendra Bhangui <manvendra@indimail.org>.
+
+.SH SEE ALSO
+.BR svscan (8),
+.BR supervise (8),
+.BR envdir (8),
+.BR svc (8),
+.BR svstat (8),
+.BR multilog (8),
+.BR init (8),
+.BR runlevel (8),
+.BR update\-rc.d (8),
+.BR setsid (2),
+.BR waitpid (2)
