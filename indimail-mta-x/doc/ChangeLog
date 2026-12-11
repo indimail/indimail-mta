@@ -1,5 +1,5 @@
-* XXX XXX XX XXXX XX:XX:XX +0000 @email@ @version@-@release@%{?dist}
-Release 3.2-1.1 Start 12/01/2026 End --/--/----
+* Fri Dec 11 2026 09:17:42 +0000  @version@-@release@%{?dist}
+Release 3.2-1.1 Start 12/01/2026 End 11/12/2026
 - 12/01/2026
 01. removed unused include file getln.h: filterto.c, qmail-inject.c,
     qmaildirwatch.c, qreceipt.c

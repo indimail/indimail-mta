@@ -1,4 +1,4 @@
-* XXX XXX XX XXXX XX:XX:XX +0000 Manvendra Bhangui <ucspi-tcp@indimail.org> @version@-@release@%{?dist}
+* XXX XXX XX XXXX XX:XX:XX +0000 @email@ @version@-@release@%{?dist}
 Release @version@-@release@ Start 04/09/2026 End --/--/----
 - 04/09/2026
 01. Fix compiler warnings for GCC16
