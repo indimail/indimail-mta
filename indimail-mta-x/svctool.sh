@@ -1,5 +1,5 @@
 #
-# $Id: svctool.sh,v 2.735 2026-12-10 22:57:36+05:30 Cprogrammer Exp mbhangui $
+# $Id: svctool.sh,v 2.736 2026-12-14 23:41:16+05:30 Cprogrammer Exp mbhangui $
 #
 
 #
@@ -27,7 +27,7 @@ host=@HOST@
 shared_objects=0
 use_dlmopen=0
 skip_sendmail_check=0
-RCSID="# \$Id: svctool.sh,v 2.735 2026-12-10 22:57:36+05:30 Cprogrammer Exp mbhangui $"
+RCSID="# \$Id: svctool.sh,v 2.736 2026-12-14 23:41:16+05:30 Cprogrammer Exp mbhangui $"
 
 #
 # End of User Configuration
@@ -5346,12 +5346,20 @@ else
 	fi
 	mariadb=0
 fi
+mysql_version_9=0
 mysql_version_8=0
 mariadb_version_10=0
 case "$mysql_version" in
+	9.*)
+	# the monkeys at Or$cle have again succeeded in introducing incompatibility with previous
+	# database initialization methods
+	mysql_version_9=1
+	mysql_version_8=0
+	;;
 	8.*)
 	# the monkeys at Or$cle have again succeeded in introducing incompatibility with previous
 	# database initialization methods
+	mysql_version_9=0
 	mysql_version_8=1
 	;;
 
@@ -5362,6 +5370,7 @@ case "$mysql_version" in
 	;;
 
 	*)
+	mysql_version_9=0
 	mysql_version_8=0
 	;;
 esac
@@ -5375,7 +5384,7 @@ else
 	install_db=""
 fi
 
-echo "mysql_version=$mysql_version, mariadb=$mariadb, mysql_community_server=$mysql_community_server, mysql_version_8=$mysql_version_8, mariadb_version_10=$mariadb_version_10" 1>&2
+echo "mysql_version=$mysql_version, mariadb=$mariadb, mysql_community_server=$mysql_community_server, mysql_version_9=$mysql_version_9, mysql_version_8=$mysql_version_8, mariadb_version_10=$mariadb_version_10" 1>&2
 echo "install_db=$install_db" 1>&2
 if [ -d "$DESTDIR"$databasedir/data/mysql -a "$force" -eq 0 ] ; then
 	echo "MySQL database exists!!!" 1>&2
@@ -5452,7 +5461,7 @@ if [ $mariadb -eq 1 ] ; then
 		return 1
 	fi
 else
-	if [ $mysql_version_8 -eq 1 ] ; then
+	if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 		opt_str="--user=root"
 	else
 		opt_str="--user=mysql"
@@ -5497,7 +5506,7 @@ find "$DESTDIR"$databasedir/data -not -name '*'.pem -exec $chown mysql:mysql {} 
 if [ -f /usr/my.cnf ] ; then
 	/bin/rm /usr/my.cnf
 fi
-if [ $mysql_version_8 -eq 1 ] ; then
+if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 	pass_str=0
 	auth_str=0
 	plugin_str=0
@@ -5529,7 +5538,7 @@ else # hope for the best
 	echo "Unable to create MySQL db in "$DESTDIR"$databasedir/data" 1>&2
 	return 1
 fi
-if [ $mysql_version_8 -eq 1 ] ; then
+if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 	opt_str="--user=root"
 else
 	opt_str="--user=mysql"
@@ -5672,12 +5681,16 @@ create_mysql_rootuser()
 	pass_str=$4
 	auth_str=$5
 	plugin_str=$6
+	mysql_version_9=0
 	mysql_version_8=0
 	mariadb_version_10=0
 	if [ $mariadb -eq 1 ] ; then
 		major=$(echo $mysql_version | cut -d. -f1)
 	fi
 	case "$mysql_version" in
+		9.*)
+		mysql_version_9=1
+		;;
 		8.*)
 		mysql_version_8=1
 		;;
@@ -5701,7 +5714,7 @@ create_mysql_rootuser()
 			mecho "set PASSWORD for 'root'@'localhost' = PASSWORD('$PRIV_PASS');"
 		fi
 	else
-		if [ $mysql_version_8 -eq 1 ] ; then
+		if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 			mecho "ALTER USER 'root'@'localhost' identified by '$PRIV_PASS';"
 		else
 			mecho "set PASSWORD for 'root'@'localhost' = PASSWORD('$PRIV_PASS');"
@@ -5742,10 +5755,16 @@ create_mysql_user()
 		major=$(echo $mysql_version | cut -d. -f1)
 	fi
 	case "$mysql_version" in
+		9.*)
+			mysql_version_9=1
+			mysql_version_8=0
+			;;
 		8.*)
+			mysql_version_9=0
 			mysql_version_8=1
 			;;
 		7.*)
+			mysql_version_9=0
 			mysql_version_8=0
 			;;
 	esac
@@ -5767,7 +5786,7 @@ create_mysql_user()
 		fi
 		mecho "CREATE USER 'mysql'@'%' identified by '$PRIV_PASS';"
 		mecho "GRANT ALL on *.* TO mysql;"
-		if [ $mysql_version_8 -eq 1 ] ; then
+		if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 			mecho "GRANT USAGE ON *.* TO mysql WITH GRANT OPTION;"
 		elif [ $mariadb -eq 1 ] ; then
 			if [ $mariadb_version_10 -eq 1 -o $major -gt 10 ] ; then
@@ -5776,7 +5795,7 @@ create_mysql_user()
 		fi
 		mecho "GRANT RELOAD,SHUTDOWN,PROCESS,SUPER on *.* to admin;"
 		mecho "GRANT REPLICATION SLAVE on *.* to repl;"
-		if [ $mysql_version_8 -eq 1 ] ; then
+		if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 			c_d=""
 			c_d="$c_d UPDATE global_grants set user='mysql' where user='root';"
 			mecho $c_d
@@ -5874,7 +5893,7 @@ create_mysql_user()
 	fi
 	mecho "CREATE USER 'mysql'@'%' identified by '$PRIV_PASS';"
 	mecho "GRANT ALL on *.* TO mysql;"
-	if [ $mysql_version_8 -eq 1 ] ; then
+	if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 		mecho "GRANT USAGE ON *.* TO mysql WITH GRANT OPTION;"
 	elif [ $mariadb -eq 1 ] ; then
 		if [ $mariadb_version_10 -eq 1 -o $major -gt 10 ] ; then
@@ -5884,7 +5903,7 @@ create_mysql_user()
 	mecho "GRANT SELECT,CREATE,ALTER,INDEX,INSERT,UPDATE,DELETE,CREATE TEMPORARY TABLES,LOCK TABLES ON indimail.* to indimail;"
 	mecho "GRANT RELOAD,SHUTDOWN,PROCESS,SUPER on *.* to admin;"
 	mecho "GRANT REPLICATION SLAVE on *.* to repl;"
-	if [ $mysql_version_8 -eq 1 ] ; then
+	if [ $mysql_version_8 -eq 1 -o $mysql_version_9 -eq 1 ] ; then
 		c_d=""
 		c_d="$c_d UPDATE global_grants set user='mysql' where user='root';"
 		mecho $c_d
@@ -5920,10 +5939,16 @@ else
 fi
 mysql_version=`$mysqlPrefix/$mysqld --version 2>&1 | grep Ver | awk '{print $3}'`
 case "$mysql_version" in
+	9.*)
+		mysql_version_9=1
+		mysql_version_8=0
+		;;
 	8.*)
+		mysql_version_9=0
 		mysql_version_8=1
 		;;
 	7.*)
+		mysql_version_9=0
 		mysql_version_8=0
 		;;
 esac
