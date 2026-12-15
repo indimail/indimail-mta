@@ -1,14 +1,21 @@
 addFilter(".* non-standard-gid")
 addFilter(".* non-standard-uid")
 addFilter(".* filelist-forbidden-fhs23 /var/indimail")
+addFilter(".* suse-filelist-forbidden-fhs23 .*")
 addFilter(".* non-standard-dir-in-var .*")
 addFilter(".* dir-or-file-outside-snapshot /var/indimail.*")
 addFilter(".* potential-bashisms .*")
 addFilter(".* permissions-incorrect-owner /etc/indimail.*")
 addFilter(".* permissions-file-unauthorized /etc/permissions.d/indimail-mta.*")
+addFilter(".* permissions-unauthorized-file /etc/permissions.d/indimail-mta.*")
 addFilter(".* file-contains-date-and-time .*/doc/ChangeLog-indimail-mta")
 
+# rpmlint 2.x (openSUSE Leap 16.2 / Tumbleweed)
 setBadness('permissions-file-unauthorized', 0)
+
+# rpmlint 1.x (SLES / older Leap)
+setBadness('permissions-unauthorized-file', 0)
+
 setBadness('update-alternatives-post-call-missing', 0)
 setBadness('permissions-file-setuid-bit', 0)
 setBadness('permissions-directory-setuid-bit', 0)
