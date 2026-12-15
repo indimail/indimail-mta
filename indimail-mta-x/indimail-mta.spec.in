@@ -1,6 +1,6 @@
 #
 #
-# $Id: indimail-mta.spec.in,v 1.413 2026-11-16 17:42:45+05:30 Cprogrammer Exp mbhangui $
+# $Id: indimail-mta.spec.in,v 1.414 2026-12-15 22:19:45+05:30 Cprogrammer Exp mbhangui $
 %undefine _missing_build_ids_terminate_build
 %global _unpackaged_files_terminate_build 1
 
@@ -101,7 +101,7 @@ Group: Productivity/Networking/Email/Servers
 Source0: http://downloads.sourceforge.net/indimail/%{name}-%{version}.tar.gz
 Source1: http://downloads.sourceforge.net/indimail/%{name}-rpmlintrc
 
-%if %{defined suse_version} && %{defined sles_version}
+%if %{defined suse_version} || %{defined sles_version}
 Source2: http://downloads.sourceforge.net/indimail/%{name}-permissions.easy
 Source3: http://downloads.sourceforge.net/indimail/%{name}-permissions.secure
 Source4: http://downloads.sourceforge.net/indimail/%{name}-permissions.paranoid
@@ -131,15 +131,15 @@ BuildRequires: mysql-devel
 
 ##################################### OBS ####################################
 %if %build_on_obs == 1
-%if %{defined suse_version} && %{defined sles_version}
+%if %{defined suse_version} || %{defined sles_version}
 BuildRequires: -post-build-checks
 #!BuildIgnore: post-build-checks
 %endif
 %endif
 ##############################################################################
 
-%if %{defined suse_version} && %{defined sles_version}
-Requires: permissions
+%if %{defined suse_version} || %{defined sles_version}
+PreReq: permissions
 BuildRequires: openldap2-devel
 %else
 BuildRequires: openldap-devel
@@ -197,7 +197,7 @@ Group: Productivity/Networking/Email/Clients
 Conflicts: %{name}
 Conflicts: qmta
 Conflicts: indimail-mini < 2.0
-%if %{defined suse_version} && %{defined sles_version}
+%if %{defined suse_version} || %{defined sles_version}
 PreReq: permissions
 %endif
 Requires: coreutils /bin/sh glibc openssl procps
@@ -1079,15 +1079,15 @@ fi
 %verify_permissions -e %{_prefix}/sbin/qscanq
 %verify_permissions -e %{_prefix}/sbin/sys-checkpwd
 %verify_permissions -e %{_prefix}/sbin/qmail-dkim
-%verify_permissions -e %{qmaildir}/alias/
-%verify_permissions -e %{qmaildir}/autoturn/
-%verify_permissions -e %{qsysconfdir}/
-%verify_permissions -e %{qsysconfdir}/certs/
-%verify_permissions -e %{qsysconfdir}/control/
-%verify_permissions -e %{qsysconfdir}/control/cache/
-%verify_permissions -e %{qsysconfdir}/control/domainkeys/
-%verify_permissions -e %{qsysconfdir}/tcp/
-%verify_permissions -e %{qsysconfdir}/users/
+%verify_permissions -e %{qmaildir}/alias
+%verify_permissions -e %{qmaildir}/autoturn
+%verify_permissions -e %{qsysconfdir}
+%verify_permissions -e %{qsysconfdir}/certs
+%verify_permissions -e %{qsysconfdir}/control
+%verify_permissions -e %{qsysconfdir}/control/cache
+%verify_permissions -e %{qsysconfdir}/control/domainkeys
+%verify_permissions -e %{qsysconfdir}/tcp
+%verify_permissions -e %{qsysconfdir}/users
 %endif
 
 ### SCRIPTLET ###############################################################################
@@ -1767,8 +1767,8 @@ if [ $ID -ne 0 ] ; then
 fi
 
 %if %{defined suse_version} || %{defined sles_version}
-%verify_permissions -e %{qsysconfdir}/
-%verify_permissions -e %{qsysconfdir}/control/
+%verify_permissions -e %{qsysconfdir}
+%verify_permissions -e %{qsysconfdir}/control
 %endif
 
 %pre -n indimail-mini
@@ -2035,9 +2035,9 @@ fi
 %if %{defined suse_version} || %{defined sles_version}
 %verify_permissions -e %{_prefix}/sbin/qhpsi
 %verify_permissions -e %{_prefix}/sbin/qmail-queue
-%verify_permissions -e %{qsysconfdir}/
-%verify_permissions -e %{qsysconfdir}/control/
-%verify_permissions -e %{qsysconfdir}/users/
+%verify_permissions -e %{qsysconfdir}
+%verify_permissions -e %{qsysconfdir}/control
+%verify_permissions -e %{qsysconfdir}/users
 %endif
 
 %pretrans -n qmta
