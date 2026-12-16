@@ -59,6 +59,9 @@ jobs:
           --passphrase-fd 0 --default-key "${{secrets.software_user}}" \
           -o $GITHUB_WORKSPACE/indimail-mta-obs.sig --detach-sig $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz
 
+        # Return to the checked-out git repo so `gh` detects the repository
+        cd "$GITHUB_WORKSPACE"
+
         # Publish to GitHub Release tag 'obs-indimail-mta'
         TAG="obs-indimail-mta"
         if ! gh release view "$TAG" >/dev/null 2>&1; then
