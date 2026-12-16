@@ -11,6 +11,9 @@ on:
       - '!**.md'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,32 +23,49 @@ jobs:
 
     - name: prepare obs
       run: cd libdkim2-x; ./prepare_obs libdkim2
+
     - uses: actions/upload-artifact@v4
       with:
         name: libdkim2
         path: ~/stage
+
     - shell: bash
       name: trigger_obs
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        OBS_TOKEN: ${{ secrets.OBS_TOKEN_LIBDKIM2 }}
       run: |
-        # create ssh environment
-        mkdir ~/.ssh
-        echo "${{secrets.sf_private_key}}" > ~/.private_key
-        chmod 600 ~/.private_key
-        echo "${{secrets.sf_known_hosts}}" > ~/.ssh/known_hosts
         # create gpg environment
         echo "Importing gpg key"
         echo "${{secrets.software_key}}" | gpg --batch --import
-        echo "Listing gpg key"
-        gpg --list-secret-keys --keyid-format LONG
-        # create archive and transfer
+        # create archive and detached signature
         cd ~/stage
         tar cvfz $GITHUB_WORKSPACE/libdkim2-obs.tar.gz *
-        # create detached signature for obs archive
         echo "${{secrets.software_passphrase}}" | gpg2 --pinentry-mode loopback \
           --passphrase-fd 0 --default-key "${{secrets.software_user}}" \
-          -o libdkim2-obs.sig --detach-sig $GITHUB_WORKSPACE/libdkim2-obs.tar.gz
-        # copy to /home/frs/project/indimail/github
-        scp -q -i ~/.private_key $GITHUB_WORKSPACE/libdkim2-obs.tar.gz \
-          ~/stage/libdkim2-obs.sig "${{secrets.sf_user}}:${{secrets.sf_upload_path}}"
-        rm -f ~/.private_key ~/.ssh/known_hosts $GITHUB_WORKSPACE/libdkim2-obs.tar.gz
+          -o $GITHUB_WORKSPACE/libdkim2-obs.sig --detach-sig $GITHUB_WORKSPACE/libdkim2-obs.tar.gz
+
+        # Return to the checked-out git repo so `gh` detects the repository
+        cd "$GITHUB_WORKSPACE"
+
+        # Publish to GitHub Release tag 'obs-libdkim2'
+        TAG="obs-libdkim2"
+        if ! gh release view "$TAG" >/dev/null 2>&1; then
+          gh release create "$TAG" \
+            --title "OBS Build Artifacts: libdkim2" \
+            --notes "Automated build artifacts for openSUSE Build Service" \
+            --prerelease
+        fi
+        gh release upload "$TAG" \
+          "$GITHUB_WORKSPACE/libdkim2-obs.tar.gz" \
+          "$GITHUB_WORKSPACE/libdkim2-obs.sig" \
+          --clobber
+
+        # Trigger OBS rebuild for home:mbhangui/libdkim2
+        if [ -n "$OBS_TOKEN" ]; then
+          curl -f -s -X POST -H "Authorization: Token $OBS_TOKEN" \
+            "https://api.opensuse.org/trigger/runservice"
+        fi
+
+        rm -f $GITHUB_WORKSPACE/libdkim2-obs.tar.gz $GITHUB_WORKSPACE/libdkim2-obs.sig
         rm -rf ~/stage
