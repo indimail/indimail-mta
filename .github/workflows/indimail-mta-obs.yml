@@ -15,50 +15,58 @@ on:
       - '!**/*.c-cpp.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
     - name: checkout_indimail-mta
       uses: actions/checkout@v4
-    - name: checkout_qmail
-      uses: actions/checkout@v4
-      with:
-        repository: mbhangui/libqmail
-        path: libqmail
 
-    - name: install_qmail
-      run: |
-        sudo apt-get update; sudo apt-get install libssl-dev libmysqlclient-dev
-        cd libqmail; ./default.configure; make; sudo make install-strip
     - name: prepare obs
       run: cd indimail-mta-x; ./prepare_obs indimail-mta
+
     - uses: actions/upload-artifact@v4
       with:
         name: indimail-mta
         path: ~/stage
+
     - shell: bash
       name: trigger_obs
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        OBS_TOKEN: ${{ secrets.OBS_TOKEN_INDIMAIL_MTA }}
       run: |
-        # create ssh environment
-        mkdir ~/.ssh
-        echo "${{secrets.sf_private_key}}" > ~/.private_key
-        chmod 600 ~/.private_key
-        echo "${{secrets.sf_known_hosts}}" > ~/.ssh/known_hosts
         # create gpg environment
         echo "Importing gpg key"
         echo "${{secrets.software_key}}" | gpg --batch --import
-        echo "Listing gpg key"
-        gpg --list-secret-keys --keyid-format LONG
-        # create archive and transfer
+        # create archive and detached signature
         cd ~/stage
         tar cvfz $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz *
-        # create detached signature for obs archive
         echo "${{secrets.software_passphrase}}" | gpg2 --pinentry-mode loopback \
           --passphrase-fd 0 --default-key "${{secrets.software_user}}" \
-          -o indimail-mta-obs.sig --detach-sig $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz
-        # copy to /home/frs/project/indimail/github
-        scp -q -i ~/.private_key $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz \
-          ~/stage/indimail-mta-obs.sig "${{secrets.sf_user}}:${{secrets.sf_upload_path}}"
-        rm -f ~/.private_key ~/.ssh/known_hosts $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz
+          -o $GITHUB_WORKSPACE/indimail-mta-obs.sig --detach-sig $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz
+
+        # Publish to GitHub Release tag 'obs-indimail-mta'
+        TAG="obs-indimail-mta"
+        if ! gh release view "$TAG" >/dev/null 2>&1; then
+          gh release create "$TAG" \
+            --title "OBS Build Artifacts: indimail-mta" \
+            --notes "Automated build artifacts for openSUSE Build Service" \
+            --prerelease
+        fi
+        gh release upload "$TAG" \
+          "$GITHUB_WORKSPACE/indimail-mta-obs.tar.gz" \
+          "$GITHUB_WORKSPACE/indimail-mta-obs.sig" \
+          --clobber
+
+        # Trigger OBS rebuild for home:mbhangui/indimail-mta
+        if [ -n "$OBS_TOKEN" ]; then
+          curl -f -s -X POST -H "Authorization: Token $OBS_TOKEN" \
+            "https://opensuse.org"
+        fi
+
+        rm -f $GITHUB_WORKSPACE/indimail-mta-obs.tar.gz $GITHUB_WORKSPACE/indimail-mta-obs.sig
         rm -rf ~/stage
