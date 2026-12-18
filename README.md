@@ -746,6 +746,8 @@ Currently, the list of supported binary distributions for indimail-mta are
 
     * SUSE
           o openSUSE_Leap_16.0
+          o openSUSE_Leap_16.1
+          o openSUSE_Leap_16.2
           o openSUSE_Tumbleweed
           o SUSE Linux Enterprise 12
           o SUSE Linux Enterprise 12 SP1
@@ -763,13 +765,17 @@ Currently, the list of supported binary distributions for indimail-mta are
           o SUSE Linux Enterprise 15 SP7
 
     * Red Hat
-          o Fedora 43
+          o Fedora 45
           o Fedora 44
           o Fedora Rawhide
+          o Red Hat Enterprise Linux 7
           o Red Hat Enterprise Linux 8 +
           o Red Hat Enterprise Linux 9 +
+          o Red Hat Enterprise Linux 10 +
           o EPEL 8 +
           o EPEL 9 +
+          o EPEL 10 +
+          o CentOS 7
           o CentOS 8
           o CentOS 8  Stream
           o CentOS 9  Stream
@@ -780,13 +786,13 @@ Currently, the list of supported binary distributions for indimail-mta are
           o OracleLinux 9
           o AlmaLinux 8
           o AlmaLinux 9
+          o AlmaLinux 10
           o AmazonLinux 2023
 
           +: Some of the above Red Hat flavoured distributions are available
-             only on copr (RHEL 8, RHEL9, EPEL9, EPEL9, CentOS 10 Stream)
+             only on copr (RHEL 8, RHEL9, RHEL10, EPEL9, EPEL10)
 
     * Debian
-          o Debian 11.0
           o Debian 12.0
           o Debian 13.0
 
@@ -798,6 +804,7 @@ Currently, the list of supported binary distributions for indimail-mta are
     * Mageia
           o Mageia 8
           o Mageia 9
+          o Mageia 10
 ```
 
 ## IMPORTANT NOTE for binary builds on debian
